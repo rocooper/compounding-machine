@@ -24,6 +24,10 @@
   .toggle button.on { background: #2a2b36; color: var(--text); }
   .side { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; flex-shrink: 0; }
   .updated { display: flex; align-items: center; gap: 10px; background: #182119; border: 1px solid #2f6b45; color: #cfeedd; border-radius: 10px; padding: 8px 14px; font-size: 14px; white-space: nowrap; }
+  .updrow { display: flex; gap: 8px; align-items: stretch; }
+  .refresh { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 0 14px; font-family: inherit; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .refresh:hover { border-color: var(--lime); color: var(--lime); }
+  .refresh:disabled { opacity: .6; cursor: wait; }
   .updated b { color: #fff; }
   .updated .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(110,224,138,.18); }
   .updated.stale { background: #241f15; border-color: #6b5a2f; color: #f3e3bd; }
@@ -94,7 +98,7 @@
     </div>
     <div class="side">
       <div class="toggle"><button data-a="btc" class="on">BTC</button><button data-a="qqq">QQQ</button></div>
-      <div class="updated" id="updated"><span class="dot"></span><span id="updatedText"></span></div>
+      <div class="updrow"><div class="updated" id="updated"><span class="dot"></span><span id="updatedText"></span></div><button class="refresh" id="refreshBtn" title="Fetch the latest prices">↻ Refresh</button></div>
     </div>
   </header>
 
@@ -200,9 +204,25 @@ function loadState() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("cm.settings") || "{}") }; } catch { return { ...DEFAULTS }; }
 }
 
-async function getData(key) {
-  if (cache[key]) return cache[key];
-  const raw = await (await fetch(ASSETS[key].file, { cache: "no-cache" })).json();
+// Live spot prices that browsers are allowed to fetch directly (CORS). Yahoo/Nasdaq block this for QQQ,
+// so QQQ refreshes from the daily data file only.
+const LIVE = { btc: async () => +(await (await fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot", { cache: "no-store" })).json()).data.amount };
+
+async function getData(key, force = false) {
+  if (cache[key] && !force) return cache[key];
+  const raw = await (await fetch(ASSETS[key].file + (force ? "?t=" + Date.now() : ""), { cache: force ? "no-store" : "no-cache" })).json();
+  raw.live = false;
+  if (force && LIVE[key]) {
+    try {
+      const p = await LIVE[key]();
+      if (p > 0) {
+        const now = new Date(), last = raw.weekly.at(-1);
+        // Same week as the last bar: update its close; otherwise start a new weekly point.
+        if (now - new Date(last[0] + "T00:00:00Z") < 7 * 864e5) last[1] = p; else raw.weekly.push([now.toISOString().slice(0, 10), p]);
+        raw.lastPrice = p; raw.lastPriceDate = now.toISOString().slice(0, 10); raw.updated = now.toISOString(); raw.live = true;
+      }
+    } catch (e) { console.warn("Live price unavailable", e); }
+  }
   const cfg = ASSETS[key];
   const rows = raw.weekly.filter(r => r[0] >= cfg.start).map(([d, p]) => ({ date: new Date(d + "T00:00:00Z"), price: p }));
   const t0 = rows[0].date.getTime();
@@ -354,7 +374,7 @@ async function render() {
   $("buyTable").innerHTML = table(sim.buys, "+", css("var(--green)"));
   $("sellTable").innerHTML = table(sim.sells, "-", css("var(--yellow)"));
   const upd = new Date(d.raw.updated), ageH = (Date.now() - upd) / 36e5;
-  $("updatedText").innerHTML = `Data updated <b>${upd.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</b> · refreshes daily`;
+  $("updatedText").innerHTML = `${d.raw.live ? "Live price" : "Data updated"} <b>${upd.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</b> · ${d.raw.live ? "Coinbase" : "refreshes daily"}`;
   $("updated").className = "updated" + (ageH > 48 ? " stale" : "");
   $("updated").title = ageH > 48 ? "Data is more than 2 days old" : "Prices refresh once a day";
   $("footer").textContent = `Data: Yahoo Finance weekly closes since ${fmtDate(d.rows[0].date)}, refreshed daily · last update ${new Date(d.raw.updated).toLocaleString()} · Backtest for education only, not financial advice.`;
@@ -373,6 +393,13 @@ document.querySelectorAll(".toggle button").forEach(b => b.onclick = () => { ass
   $(id).addEventListener("blur", () => syncControls());
 });
 document.querySelectorAll(".reset").forEach(b => b.onclick = () => Plotly.relayout(b.dataset.plot, { "xaxis.autorange": true, "yaxis.autorange": true }));
+$("refreshBtn").onclick = async () => {
+  const b = $("refreshBtn");
+  b.disabled = true; b.textContent = "↻ Refreshing…";
+  try { await Promise.all(Object.keys(ASSETS).map(k => getData(k, true))); await render(); }
+  catch (e) { alert("Couldn't refresh data: " + e.message); }
+  finally { b.disabled = false; b.textContent = "↻ Refresh"; }
+};
 $("howBtn").onclick = () => $("how").classList.toggle("open");
 // Mouse-wheel zoom: zooms the time axis around the cursor and refits the price axis to what's visible.
 // Only active while the pointer is over the plot area, so the page still scrolls elsewhere.
