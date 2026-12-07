@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Compounding Machine</title>
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root {
+    --bg: #12131a; --card: #171821; --card2: #1b1c26; --line: #2b2c38; --text: #f2f3f7; --muted: #9a9cab;
+    --lime: #d6f53c; --green: #6ee08a; --red: #f0607a; --yellow: #f5c542; --blue: #6ea8fe; --purple: #b18cff; --cyan: #3fd0f0;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+  h1 { font-size: 30px; margin: 0 0 6px; font-weight: 650; letter-spacing: -.01em; }
+  .kicker { font-size: 15px; letter-spacing: .22em; text-transform: uppercase; font-weight: 600; margin-bottom: 12px; }
+  .desc { color: var(--muted); margin: 0; max-width: 900px; }
+  .desc a, .link { color: var(--lime); cursor: pointer; text-decoration: underline; background: none; border: 0; font: inherit; padding: 0; }
+  .toggle { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; gap: 4px; flex-shrink: 0; }
+  .toggle button { background: none; border: 0; color: var(--muted); font: 600 16px var(--mono); padding: 10px 18px; border-radius: 8px; cursor: pointer; }
+  .toggle button.on { background: #2a2b36; color: var(--text); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; }
+  .hero { display: grid; grid-template-columns: repeat(4, 1fr); padding: 30px 0; margin-top: 30px; transition: border-color .2s, background .2s; }
+  .hero.buy { border-color: #2f6b45; background: linear-gradient(#18211f, #171a20); }
+  .hero.sell { border-color: #6b5a2f; background: linear-gradient(#211f18, #1a1920); }
+  .hero > div { padding: 0 32px 0 48px; border-left: 1px solid var(--line); }
+  .hero > div:first-child { border-left: 0; }
+  .label { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .big { font: 700 38px var(--mono); margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; }
+  .pill { display: inline-block; padding: 4px 14px; border-radius: 8px; font-weight: 600; font-size: 15px; margin-top: 6px; }
+  .pill.buy { background: #1f3a2a; color: var(--green); } .pill.sell { background: #3a321f; color: var(--yellow); } .pill.neutral { background: #2a2b36; color: #c9cad6; }
+  .controls { margin-top: 36px; padding: 30px 48px 36px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .row .name { color: #c9cad6; font-size: 17px; }
+  .val { font: 700 18px var(--mono); }
+  .money { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; background: var(--bg); }
+  .money span { color: var(--muted); font-family: var(--mono); margin-right: 8px; }
+  .money input { background: none; border: 0; color: var(--text); font: 700 18px var(--mono); width: 130px; text-align: right; outline: none; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 3px; margin: 18px 0 26px; cursor: pointer;
+    background: linear-gradient(to right, var(--lime) 0 var(--p, 0%), #2d2e3a var(--p, 0%) 100%); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); border: 3px solid var(--lime); }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 3px solid var(--lime); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  .sect { font-size: 14px; letter-spacing: .2em; text-transform: uppercase; font-weight: 700; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px; margin-top: 48px; }
+  .stat { padding: 22px 26px; border-radius: 16px; }
+  .stat .big { font-size: 28px; margin: 8px 0 0; }
+  .stat .label { font-size: 12px; }
+  .chart { margin-top: 48px; padding: 28px 24px 18px; }
+  .chart h3 { text-align: center; margin: 0; font-size: 20px; font-weight: 600; }
+  .plot { height: 560px; }
+  .reset { display: block; margin: 4px auto 0; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; }
+  .hint { text-align: center; color: #6a6c7a; font-size: 13px; margin: 2px 0 0; }
+  .reset:hover { color: var(--text); }
+  .history { margin-top: 48px; padding: 34px 40px 40px; }
+  .history h3 { margin: 0 0 30px; font-size: 22px; font-weight: 600; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  th, td { text-align: left; padding: 16px 30px; border-top: 1px solid var(--line); }
+  th { background: #20212b; color: var(--muted); font-weight: 500; border-top: 0; }
+  td:first-child { color: #b6b8c6; } td:nth-child(3) { font-family: inherit; }
+  .empty { color: var(--muted); padding: 16px 0; }
+  .how { margin-top: 24px; padding: 24px 32px; color: #c9cad6; display: none; }
+  .how.open { display: block; }
+  .how h4 { margin: 0 0 8px; color: var(--text); }
+  .how li { margin: 6px 0; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 13px; text-align: center; }
+  @media (max-width: 1000px) {
+    .hero { grid-template-columns: 1fr 1fr; row-gap: 28px; } .hero > div { padding: 0 24px; } .hero > div:nth-child(3) { border-left: 0; }
+    .stats { grid-template-columns: repeat(3, 1fr); gap: 14px; } .cols { grid-template-columns: 1fr; gap: 8px; }
+    .controls, .history { padding: 24px; } .history .cols { gap: 30px; } th, td { padding: 12px 16px; }
+  }
+  @media (max-width: 600px) {
+    header { flex-direction: column; } .stats { grid-template-columns: 1fr 1fr; } .big { font-size: 28px; } .plot { height: 420px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>The Compounding Machine</h1>
+      <div class="kicker" id="kicker"></div>
+      <p class="desc"><span id="desc"></span> <button class="link" id="howBtn">How it works</button></p>
+    </div>
+    <div class="toggle"><button data-a="btc" class="on">BTC</button><button data-a="qqq">QQQ</button></div>
+  </header>
+
+  <div class="card how" id="how">
+    <h4>How it works</h4>
+    <ul>
+      <li><b>Log trend.</b> A straight line is fitted to the logarithm of weekly closing prices from the start of the backtest to the end of 2025, then frozen. On a log chart that line is constant compound growth (the CAGR), and it is projected forward to show the band of plausible prices.</li>
+      <li><b>Signal (σ).</b> How far today's price sits from the trend, measured in standard deviations of the historical residuals. Negative means cheap versus trend, positive means expensive.</li>
+      <li><b>Buy zone.</b> When the weekly close drops below <i>−N σ</i>, a fixed dollar amount is added. The signal re-arms once price recovers 0.5σ back toward trend. Cash from earlier sells is used first; anything beyond that is new money (out of pocket).</li>
+      <li><b>Lifestyle chips.</b> When the weekly close rises above <i>+N σ</i>, a percentage of holdings is sold and kept as cash (same 0.5σ re-arm). Set the amount to 0% to disable.</li>
+      <li><b>Comparisons.</b> “No sells” makes the same buys but never sells. “Just holding” is the initial investment only, never added to or sold.</li>
+    </ul>
+    <p class="sub" style="margin:8px 0 0">The trend is fitted on the same history it is tested on, so the backtest flatters the strategy. Not financial advice.</p>
+  </div>
+
+  <section class="card hero" id="hero">
+    <div><div class="label" id="lblPrice"></div><div class="big" id="price"></div><div class="sub" id="priceDate"></div></div>
+    <div><div class="label">Log trend</div><div class="big" id="trend"></div><div class="sub">Fair value</div></div>
+    <div><div class="label">Distance to trend</div><div class="big" id="dist"></div><div class="sub">Price vs fair value</div></div>
+    <div><div class="label">Signal</div><div class="big" id="sigma"></div><div class="pill" id="zone"></div></div>
+  </section>
+
+  <section class="card controls">
+    <div class="row"><div class="name">Initial Investment</div><label class="money"><span>$</span><input id="initialNum" inputmode="numeric"></label></div>
+    <input type="range" id="initial" min="0" max="1000000" step="10000">
+    <div class="cols">
+      <div>
+        <div class="sect" style="color:var(--green)">Buy zone</div>
+        <div class="row"><div class="name">Buy when oversold by</div><div class="val" id="buyThV"></div></div>
+        <input type="range" id="buyTh" min="0" max="3" step="0.1">
+        <div class="row"><div class="name">Fixed amount to add each time</div><label class="money"><span>$</span><input id="addNum" inputmode="numeric"></label></div>
+        <input type="range" id="add" min="0" max="1000000" step="5000">
+      </div>
+      <div>
+        <div class="sect" style="color:var(--red)">Lifestyle chips · set to 0% to disable</div>
+        <div class="row"><div class="name">Sell when overbought by</div><div class="val" id="sellThV"></div></div>
+        <input type="range" id="sellTh" min="0" max="3" step="0.1">
+        <div class="row"><div class="name">Amount to sell</div><div class="val" id="sellPctV"></div></div>
+        <input type="range" id="sellPct" min="0" max="50" step="1">
+      </div>
+    </div>
+  </section>
+
+  <section class="stats">
+    <div class="card stat"><div class="label">Total invested</div><div class="big" id="sInvested"></div></div>
+    <div class="card stat"><div class="label">Out of pocket</div><div class="big" id="sPocket"></div></div>
+    <div class="card stat"><div class="label">Cash from sells</div><div class="big" id="sCash"></div></div>
+    <div class="card stat"><div class="label" id="lblMarket"></div><div class="big" id="sMarket"></div></div>
+    <div class="card stat"><div class="label">No sells</div><div class="big" id="sNoSell"></div></div>
+    <div class="card stat"><div class="label">Vs just holding</div><div class="big" id="sHodl"></div></div>
+  </section>
+
+  <section class="card chart">
+    <h3 id="priceTitle"></h3>
+    <div class="plot" id="pricePlot"></div>
+    <p class="hint">Scroll to zoom in/out · click and drag to move the chart · double-click or Reset Zoom to reset</p>
+    <button class="reset" data-plot="pricePlot">Reset Zoom</button>
+  </section>
+
+  <section class="card chart">
+    <h3>Portfolio Comparison</h3>
+    <div class="plot" id="portPlot"></div>
+    <p class="hint">Scroll to zoom in/out · click and drag to move the chart · double-click or Reset Zoom to reset</p>
+    <button class="reset" data-plot="portPlot">Reset Zoom</button>
+  </section>
+
+  <section class="card history">
+    <h3>Signal History</h3>
+    <div class="cols">
+      <div><div class="sect" style="color:var(--green);border:0" id="buyHead"></div><div id="buyTable"></div></div>
+      <div><div class="sect" style="color:var(--yellow);border:0" id="sellHead"></div><div id="sellTable"></div></div>
+    </div>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const ASSETS = {
+  btc: { file: "data/btc.json", ticker: "BTC", name: "Bitcoin", color: "var(--yellow)", start: "2017-09-01", projectTo: 2035, unitLabel: "BTC" },
+  qqq: { file: "data/qqq.json", ticker: "QQQ", name: "Nasdaq 100", color: "var(--blue)", start: "2017-07-01", projectTo: 2030, unitLabel: "units" },
+};
+const FREEZE = "2025-12-31";
+const REARM = 0.5;
+const DEFAULTS = { initial: 100000, buyTh: 1, add: 25000, sellTh: 1, sellPct: 20 };
+const YEAR = 365.25 * 864e5;
+const cache = {};
+let asset = localStorage.getItem("cm.asset") || "btc";
+let state = loadState();
+
+const $ = id => document.getElementById(id);
+const fmt = v => {
+  const a = Math.abs(v), s = v < 0 ? "-" : "";
+  if (a >= 1e6) return s + "$" + (a / 1e6).toFixed(1) + "M";
+  if (a >= 1e4) return s + "$" + Math.round(a / 1e3) + "K";
+  if (a >= 1e3) return s + "$" + (a / 1e3).toFixed(a < 1e4 ? 0 : 0) + "K";
+  return s + "$" + Math.round(a).toLocaleString();
+};
+const fmtDate = d => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v.slice(4, -1)).trim();
+
+function loadState() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("cm.settings") || "{}") }; } catch { return { ...DEFAULTS }; }
+}
+
+async function getData(key) {
+  if (cache[key]) return cache[key];
+  const raw = await (await fetch(ASSETS[key].file, { cache: "no-cache" })).json();
+  const cfg = ASSETS[key];
+  const rows = raw.weekly.filter(r => r[0] >= cfg.start).map(([d, p]) => ({ date: new Date(d + "T00:00:00Z"), price: p }));
+  const t0 = rows[0].date.getTime();
+  rows.forEach(r => { r.t = (r.date - t0) / YEAR; r.lp = Math.log(r.price); });
+  // Ordinary least squares on log price vs time, frozen at end of 2025.
+  const fit = rows.filter(r => r.date <= new Date(FREEZE + "T23:59:59Z"));
+  const n = fit.length, mx = fit.reduce((s, r) => s + r.t, 0) / n, my = fit.reduce((s, r) => s + r.lp, 0) / n;
+  let sxy = 0, sxx = 0;
+  fit.forEach(r => { sxy += (r.t - mx) * (r.lp - my); sxx += (r.t - mx) ** 2; });
+  const b = sxy / sxx, a = my - b * mx;
+  const sigma = Math.sqrt(fit.reduce((s, r) => s + (r.lp - a - b * r.t) ** 2, 0) / (n - 2));
+  rows.forEach(r => { r.trend = a + b * r.t; r.z = (r.lp - r.trend) / sigma; });
+  return cache[key] = { raw, rows, a, b, sigma, t0 };
+}
+
+function simulate(d, s) {
+  const rows = d.rows, p0 = rows[0].price;
+  let units = s.initial / p0, noSellUnits = units, cash = 0, invested = s.initial, pocket = s.initial;
+  const hodlUnits = units, buys = [], sells = [], series = [];
+  // A signal fires once, then re-arms only after price recovers REARM sigma back toward trend
+  // (hysteresis, so chatter around the threshold doesn't fire every week).
+  let armBuy = true, armSell = true;
+  rows.forEach((r, i) => {
+    if (!armBuy && r.z >= -s.buyTh + REARM) armBuy = true;
+    if (!armSell && r.z <= s.sellTh - REARM) armSell = true;
+    if (i && s.add > 0 && armBuy && r.z <= -s.buyTh) {
+      armBuy = false;
+      const fromCash = Math.min(cash, s.add);
+      cash -= fromCash; pocket += s.add - fromCash; invested += s.add;
+      units += s.add / r.price; noSellUnits += s.add / r.price;
+      buys.push({ ...r, amount: s.add });
+    }
+    if (i && s.sellPct > 0 && armSell && r.z >= s.sellTh) {
+      armSell = false;
+      const sold = units * s.sellPct / 100;
+      units -= sold; cash += sold * r.price;
+      sells.push({ ...r, amount: sold * r.price });
+    }
+    series.push({ date: r.date, chips: units * r.price, noSell: noSellUnits * r.price, hodl: hodlUnits * r.price });
+  });
+  const last = rows.at(-1).price;
+  return { invested, pocket, cash, market: units * last, noSell: noSellUnits * last, hodl: hodlUnits * last, buys, sells, series };
+}
+
+// 1-2-5 ticks on the log axes, labelled like the cards ($50K, $2M).
+const LOG_TICKS = [];
+for (let e = 0; e <= 9; e++) for (const m of [1, 2, 5]) LOG_TICKS.push(m * 10 ** e);
+const fmtTick = v => v >= 1e6 ? "$" + v / 1e6 + "M" : v >= 1e3 ? "$" + v / 1e3 + "K" : "$" + v;
+const LAYOUT = () => ({
+  paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", margin: { l: 70, r: 20, t: 30, b: 40 },
+  font: { color: "#9a9cab", family: "-apple-system, Inter, sans-serif", size: 13 },
+  xaxis: { type: "date", gridcolor: "#23242f", zeroline: false, linecolor: "#2b2c38", tickformat: "%b %y", hoverformat: "%b %y", showspikes: true, spikemode: "across", spikecolor: "#4a4c5a", spikethickness: 1, spikedash: "dash" },
+  yaxis: { type: "log", gridcolor: "#23242f", zeroline: false, linecolor: "#2b2c38", tickmode: "array", tickvals: LOG_TICKS, ticktext: LOG_TICKS.map(fmtTick) },
+  legend: { orientation: "h", x: 0.5, xanchor: "center", y: -0.1, font: { size: 14 } },
+  hovermode: "x unified", hoverlabel: { bgcolor: "#171824", bordercolor: "#33344a", font: { color: "#f2f3f7", size: 15 } }, hoverdistance: 12,
+  modebar: { bgcolor: "rgba(0,0,0,0)", color: "#6a6c7a", activecolor: "#d6f53c", orientation: "h" },
+  dragmode: "pan",
+});
+const nowShape = date => ({ type: "line", xref: "x", yref: "paper", x0: date, x1: date, y0: 0, y1: 1, line: { color: "#6a6c7a", dash: "dash", width: 1.5 } });
+const nowLabel = date => ({ x: date, y: 1.04, xref: "x", yref: "paper", text: "now", showarrow: false, font: { color: "#9a9cab" } });
+const CONFIG = { displayModeBar: false, responsive: true, scrollZoom: false, doubleClick: "autosize" };
+// Colored tooltip rows with values formatted like the stat cards ($78K, $1.6M).
+const tip = (label, color, values) => ({ customdata: values.map(fmt), hovertemplate: `<span style="color:${color}">${label}: %{customdata}</span><extra></extra>` });
+
+function drawPrice(d, sim, cfg) {
+  const rows = d.rows, last = rows.at(-1);
+  // Trend channel from start to projection year, monthly points.
+  const tx = [], tt = [];
+  for (let ms = rows[0].date.getTime(); ms <= Date.UTC(cfg.projectTo, 11, 31); ms += 7 * 864e5) {
+    tx.push(new Date(ms)); tt.push(d.a + d.b * (ms - d.t0) / YEAR);
+  }
+  const band = (k, name, color, dash, show) => ({ x: tx, y: tt.map(v => Math.exp(v + k * d.sigma)), name, mode: "lines",
+    line: { color, dash, width: 1.6 }, legendgroup: name, showlegend: show, hoverinfo: "skip" });
+  const purple = css("var(--purple)"), red = css("var(--red)");
+  const traces = [
+    { x: rows.map(r => r.date), y: rows.map(r => r.price), name: "Price", mode: "lines", line: { color: css("var(--cyan)"), width: 1.8 }, ...tip("Price", "#f2f3f7", rows.map(r => r.price)) },
+    { x: tx, y: tt.map(Math.exp), name: "Trend", mode: "lines", line: { color: purple, width: 2.5 }, ...tip("Trend", purple, tt.map(Math.exp)) },
+    band(1, "±1σ", purple, "dash", true), band(-1, "±1σ", purple, "dash", false),
+    band(2, "±2σ", red, "dot", true), band(-2, "±2σ", red, "dot", false),
+    { x: sim.buys.map(b => b.date), y: sim.buys.map(b => b.price), name: "Buy", mode: "markers", marker: { color: css("var(--green)"), size: 12, line: { color: "#12131a", width: 1 } }, hoverinfo: "skip" },
+    { x: sim.sells.map(b => b.date), y: sim.sells.map(b => b.price), name: "Sell", mode: "markers", marker: { color: css("var(--yellow)"), size: 12, line: { color: "#12131a", width: 1 } }, hoverinfo: "skip" },
+  ];
+  const lay = LAYOUT();
+  lay.shapes = [nowShape(last.date)]; lay.annotations = [nowLabel(last.date)];
+  Plotly.react("pricePlot", traces, lay, CONFIG);
+}
+
+function drawPortfolio(d, sim) {
+  const s = sim.series, x = s.map(p => p.date), last = s.at(-1).date;
+  const traces = [
+    { x, y: s.map(p => p.noSell), name: "Buy + Hold (no sells)", mode: "lines", line: { color: css("var(--purple)"), width: 2.5 }, ...tip("Buy + Hold (no sells)", css("var(--purple)"), s.map(p => p.noSell)) },
+    { x, y: s.map(p => p.chips), name: "With lifestyle chips", mode: "lines", line: { color: css("var(--green)"), width: 2.5 }, ...tip("With lifestyle chips", css("var(--green)"), s.map(p => p.chips)) },
+    { x, y: s.map(p => p.hodl), name: "HODL only (initial, no adds)", mode: "lines", line: { color: "#8a8c99", width: 1.8, dash: "dot" }, ...tip("HODL only", "#9a9cab", s.map(p => p.hodl)) },
+  ];
+  const idx = new Map(s.map((p, i) => [+p.date, i]));
+  const mark = (list, color, name) => ({ x: list.map(b => b.date), y: list.map(b => s[idx.get(+b.date)].chips), name, mode: "markers", showlegend: false, hoverinfo: "skip", marker: { color, size: 12, line: { color: "#12131a", width: 1 } } });
+  traces.push(mark(sim.buys, css("var(--green)"), "Buy"), mark(sim.sells, css("var(--yellow)"), "Sell"));
+  const lay = LAYOUT();
+  lay.shapes = [nowShape(last)]; lay.annotations = [nowLabel(last)];
+  Plotly.react("portPlot", traces, lay, CONFIG);
+}
+
+function table(list, sign, color) {
+  if (!list.length) return `<div class="empty">No signals with these settings.</div>`;
+  return `<table><tr><th>Date</th><th>Price</th><th>Amount</th></tr>` + list.map(r =>
+    `<tr><td>${fmtDate(r.date)}</td><td>${fmt(r.price)}</td><td style="color:${color}">${sign}${fmt(r.amount)}</td></tr>`).join("") + `</table>`;
+}
+
+function syncControls() {
+  const set = (id, v) => { const el = $(id); el.value = v; el.style.setProperty("--p", (v - el.min) / (el.max - el.min) * 100 + "%"); };
+  set("initial", Math.min(state.initial, 1e6)); set("add", Math.min(state.add, 1e6));
+  set("buyTh", state.buyTh); set("sellTh", state.sellTh); set("sellPct", state.sellPct);
+  if (document.activeElement !== $("initialNum")) $("initialNum").value = state.initial.toLocaleString();
+  if (document.activeElement !== $("addNum")) $("addNum").value = state.add.toLocaleString();
+  $("buyThV").textContent = state.buyTh + "σ"; $("sellThV").textContent = state.sellTh + "σ";
+}
+
+async function render() {
+  const cfg = ASSETS[asset], d = await getData(asset);
+  document.querySelectorAll(".toggle button").forEach(b => b.classList.toggle("on", b.dataset.a === asset));
+  $("kicker").textContent = `${cfg.name} · Log trend strategy`; $("kicker").style.color = cfg.color;
+  const cagr = Math.round((Math.exp(d.b) - 1) * 100), sd = Math.round((Math.exp(d.sigma) - 1) * 100);
+  $("desc").innerHTML = `Regression frozen end of 2025 (${cagr}% CAGR, 1σ = ${sd}%). Weekly signals, fixed dollar adds at the lows.<br>Channel extends to ${cfg.projectTo} to show the band of possible prices.`;
+
+  const last = d.rows.at(-1), trend = Math.exp(last.trend), dist = last.price / trend - 1;
+  $("lblPrice").textContent = `${cfg.ticker} price`;
+  $("price").textContent = fmt(last.price);
+  $("priceDate").textContent = fmtDate(new Date(d.raw.lastPriceDate + "T12:00:00Z"));
+  $("trend").textContent = fmt(trend);
+  $("dist").textContent = (dist >= 0 ? "+" : "−") + Math.abs(Math.round(dist * 100)) + "%";
+  $("dist").style.color = dist >= 0 ? css("var(--green)") : css("var(--red)");
+  $("sigma").textContent = (last.z >= 0 ? "+" : "−") + Math.abs(last.z).toFixed(1) + "σ";
+  const zone = last.z <= -state.buyTh ? "buy" : last.z >= state.sellTh ? "sell" : "neutral";
+  $("sigma").style.color = zone === "buy" ? css("var(--green)") : zone === "sell" ? css("var(--yellow)") : "";
+  $("zone").className = "pill " + zone; $("zone").textContent = { buy: "Buy zone", sell: "Sell zone", neutral: "Neutral" }[zone];
+  $("hero").className = "card hero " + zone;
+
+  syncControls();
+  $("sellPctV").textContent = `${state.sellPct}% of ${cfg.unitLabel}`;
+  const sim = simulate(d, state);
+  $("sInvested").textContent = fmt(sim.invested); $("sPocket").textContent = fmt(sim.pocket);
+  $("sCash").textContent = fmt(sim.cash); $("lblMarket").textContent = `${cfg.ticker} in market`;
+  $("sMarket").textContent = fmt(sim.market); $("sNoSell").textContent = fmt(sim.noSell); $("sHodl").textContent = fmt(sim.hodl);
+
+  $("priceTitle").textContent = `${cfg.ticker} Price vs Log Trend`;
+  drawPrice(d, sim, cfg); drawPortfolio(d, sim);
+  $("buyHead").textContent = `Buy signals (${sim.buys.length}) — ${fmt(state.add)} each`;
+  $("sellHead").textContent = `Lifestyle chips (${sim.sells.length})`;
+  $("buyTable").innerHTML = table(sim.buys, "+", css("var(--green)"));
+  $("sellTable").innerHTML = table(sim.sells, "-", css("var(--yellow)"));
+  $("footer").textContent = `Data: Yahoo Finance weekly closes since ${fmtDate(d.rows[0].date)}, refreshed daily · last update ${new Date(d.raw.updated).toLocaleString()} · Backtest for education only, not financial advice.`;
+}
+
+function update(patch) {
+  Object.assign(state, patch);
+  localStorage.setItem("cm.settings", JSON.stringify(state));
+  render();
+}
+
+document.querySelectorAll(".toggle button").forEach(b => b.onclick = () => { asset = b.dataset.a; localStorage.setItem("cm.asset", asset); render(); });
+["initial", "add", "buyTh", "sellTh", "sellPct"].forEach(id => $(id).addEventListener("input", e => update({ [id]: +e.target.value })));
+[["initialNum", "initial"], ["addNum", "add"]].forEach(([id, key]) => {
+  $(id).addEventListener("input", e => { const v = +e.target.value.replace(/[^\d]/g, ""); update({ [key]: v }); });
+  $(id).addEventListener("blur", () => syncControls());
+});
+document.querySelectorAll(".reset").forEach(b => b.onclick = () => Plotly.relayout(b.dataset.plot, { "xaxis.autorange": true, "yaxis.autorange": true }));
+$("howBtn").onclick = () => $("how").classList.toggle("open");
+// Mouse-wheel zoom: zooms the time axis around the cursor and refits the price axis to what's visible.
+// Only active while the pointer is over the plot area, so the page still scrolls elsewhere.
+function enableWheelZoom(id) {
+  const el = $(id);
+  let pending = 0, last = null, raf = 0;
+  el.addEventListener("wheel", e => {
+    const area = el.querySelector(".nsewdrag");
+    if (!area || !el._fullLayout) return;
+    const bb = area.getBoundingClientRect();
+    if (e.clientX < bb.left || e.clientX > bb.right || e.clientY < bb.top || e.clientY > bb.bottom) return;
+    e.preventDefault();
+    pending += e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
+    last = { fx: (e.clientX - bb.left) / bb.width };
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; applyZoom(el, pending, last.fx); pending = 0; });
+  }, { passive: false });
+}
+
+function applyZoom(el, delta, fx) {
+  const xa = el._fullLayout.xaxis;
+  const [x0, x1] = xa.range.map(xa.r2l);
+  let lo = Infinity, hi = -Infinity;
+  el.data.forEach(t => { if (t.x?.length) { lo = Math.min(lo, +new Date(t.x[0])); hi = Math.max(hi, +new Date(t.x.at(-1))); } });
+  const k = Math.exp(Math.max(-0.5, Math.min(0.5, delta * 0.0025)));
+  const cx = x0 + fx * (x1 - x0);
+  let n0 = cx - (cx - x0) * k, n1 = cx + (x1 - cx) * k;
+  const minSpan = 8 * 7 * 864e5;                                  // never closer than ~8 weeks
+  if (n1 - n0 < minSpan) { n0 = cx - fx * minSpan; n1 = n0 + minSpan; }
+  if (n1 - n0 >= hi - lo) { n0 = lo; n1 = hi; }
+  else if (n0 < lo) { n1 += lo - n0; n0 = lo; }
+  else if (n1 > hi) { n0 -= n1 - hi; n1 = hi; }
+  let ymin = Infinity, ymax = -Infinity;
+  el.data.forEach(t => {
+    if (t.visible === "legendonly" || !t.y) return;
+    t.x.forEach((x, i) => { const ms = +new Date(x), y = t.y[i]; if (ms >= n0 && ms <= n1 && y > 0) { ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); } });
+  });
+  const upd = { "xaxis.range": [xa.l2r(n0), xa.l2r(n1)] };
+  if (isFinite(ymin)) { const pad = (Math.log10(ymax) - Math.log10(ymin)) * 0.05 + 0.02; upd["yaxis.range"] = [Math.log10(ymin) - pad, Math.log10(ymax) + pad]; }
+  Plotly.relayout(el, upd);
+}
+
+enableWheelZoom("pricePlot");
+enableWheelZoom("portPlot");
+render();
+</script>
+</body>
+</html>
